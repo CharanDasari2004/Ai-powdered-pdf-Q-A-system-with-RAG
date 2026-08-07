@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
 import { FileText, Loader2, Send, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -9,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { chunkPages, cosineSimilarity, extractPdfPages, type Chunk } from "@/lib/pdf";
 import { answerQuestion, embedChunks, embedQuery } from "@/lib/rag.functions";
+import { CitedAnswer, type Citation, type Source } from "@/components/CitedAnswer";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -33,7 +33,12 @@ export const Route = createFileRoute("/")({
 });
 
 type Indexed = Chunk & { embedding: number[] };
-type Message = { role: "user" | "assistant"; content: string };
+type Message = {
+  role: "user" | "assistant";
+  content: string;
+  citations?: Citation[];
+  sources?: Source[];
+};
 
 function Home() {
   const runEmbedChunks = useServerFn(embedChunks);
@@ -99,7 +104,9 @@ function Home() {
     const question = input.trim();
     if (!question || thinking || index.length === 0) return;
     setInput("");
-    const history = messages.slice(-8);
+    const history = messages
+      .slice(-8)
+      .map((m) => ({ role: m.role, content: m.content }));
     setMessages((m) => [...m, { role: "user", content: question }]);
     setThinking(true);
     try {
@@ -111,7 +118,7 @@ function Home() {
         .slice(0, 6)
         .map(({ c }) => ({ page: c.page, text: c.text }));
 
-      const { answer } = await runAnswer({
+      const { answer, citations } = await runAnswer({
         data: {
           question,
           contexts: top,
@@ -119,7 +126,15 @@ function Home() {
           docName: docName ?? "the document",
         },
       });
-      setMessages((m) => [...m, { role: "assistant", content: answer }]);
+      setMessages((m) => [
+        ...m,
+        {
+          role: "assistant",
+          content: answer,
+          citations: citations ?? [],
+          sources: top,
+        },
+      ]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Something went wrong.";
       toast.error(msg);
@@ -234,12 +249,12 @@ function Home() {
                     </div>
                   </div>
                 ) : (
-                  <div
+                  <CitedAnswer
                     key={i}
-                    className="prose prose-sm max-w-none text-sm text-foreground prose-headings:text-foreground prose-strong:text-foreground"
-                  >
-                    <ReactMarkdown>{m.content}</ReactMarkdown>
-                  </div>
+                    content={m.content}
+                    citations={m.citations ?? []}
+                    sources={m.sources ?? []}
+                  />
                 ),
               )}
               {thinking && (
