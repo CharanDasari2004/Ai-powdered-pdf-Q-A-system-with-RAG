@@ -14,7 +14,7 @@ import { CitedAnswer, type Citation, type Source } from "@/components/CitedAnswe
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "PDF Q&A — Ask Questions Across Your Documents" },
+      { title: "AI Powered PDF Question Answering System" },
       {
         name: "description",
         content:
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/")({
       },
       {
         property: "og:title",
-        content: "PDF Q&A — Ask Questions Across Your Documents",
+        content: "AI Powered PDF Question Answering System",
       },
       {
         property: "og:description",
@@ -231,7 +231,7 @@ function Home() {
             </span>
             <div>
               <h1 className="font-display text-lg font-bold leading-tight">
-                <span className="text-aurora">Lumen</span> PDF Intelligence
+                <span className="text-aurora">AI</span> PDF Q&A System
               </h1>
               <p className="text-xs text-muted-foreground">
                 Retrieval-augmented answers, grounded in your documents
