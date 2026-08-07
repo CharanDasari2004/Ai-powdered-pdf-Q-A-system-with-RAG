@@ -104,8 +104,9 @@ function Home() {
     setThinking(true);
     try {
       const { embedding } = await runEmbedQuery({ data: { query: question } });
+      const queryVec = embedding ?? [];
       const top = index
-        .map((c) => ({ c, score: cosineSimilarity(embedding, c.embedding) }))
+        .map((c) => ({ c, score: cosineSimilarity(queryVec, c.embedding) }))
         .sort((a, b) => b.score - a.score)
         .slice(0, 6)
         .map(({ c }) => ({ page: c.page, text: c.text }));
