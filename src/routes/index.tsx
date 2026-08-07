@@ -1,13 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileText, Loader2, Plus, Send, Upload, X } from "lucide-react";
+import { Download, FileText, Loader2, Plus, Send, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { chunkPages, cosineSimilarity, extractPdfPages, type Chunk } from "@/lib/pdf";
 import { answerQuestion, embedChunks, embedQuery } from "@/lib/rag.functions";
+import { exportChatJson, exportChatPdf } from "@/lib/export";
 import { CitedAnswer, type Citation, type Source } from "@/components/CitedAnswer";
 
 export const Route = createFileRoute("/")({
