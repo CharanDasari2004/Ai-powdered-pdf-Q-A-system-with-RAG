@@ -231,7 +231,7 @@ function Home() {
             </span>
             <div>
               <h1 className="font-display text-lg font-bold leading-tight">
-                <span className="text-aurora">Lumen</span> PDF Intelligence
+                <span className="text-aurora">AI</span> PDF Q&A System
               </h1>
               <p className="text-xs text-muted-foreground">
                 Retrieval-augmented answers, grounded in your documents
