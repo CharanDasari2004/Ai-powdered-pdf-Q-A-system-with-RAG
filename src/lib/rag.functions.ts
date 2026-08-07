@@ -74,8 +74,14 @@ export const answerQuestion = createServerFn({ method: "POST" })
     const system = `You answer questions strictly using excerpts retrieved from a PDF titled "${data.docName}".
 Rules:
 - Use only the excerpts. If the answer is not present, say clearly that the document does not cover it.
-- Cite the page numbers you used, like (page 4).
-- Be concise and use markdown.`;
+- Cite pages inline in the answer text, exactly like (page 4) or (pages 2, 5).
+- Be concise and use markdown.
+- For every page you cite, include the exact verbatim sentence(s) from the excerpt that support it.
+
+Respond ONLY with JSON of this shape:
+{"answer": "markdown answer with inline (page N) citations",
+ "citations": [{"page": 4, "quote": "verbatim snippet copied character-for-character from the excerpt"}]}
+Quotes must be copied verbatim from the excerpts (max ~300 characters each). Use an empty citations array if the answer is not in the document.`;
 
     const res = await fetch(`${GATEWAY}/chat/completions`, {
       method: "POST",
@@ -85,6 +91,7 @@ Rules:
       },
       body: JSON.stringify({
         model: CHAT_MODEL,
+        response_format: { type: "json_object" },
         messages: [
           { role: "system", content: system },
           ...data.history,
@@ -108,5 +115,44 @@ Rules:
     const json = (await res.json()) as {
       choices: { message: { content: string } }[];
     };
-    return { answer: json.choices[0]?.message?.content ?? "No answer generated." };
+    const raw = json.choices[0]?.message?.content ?? "";
+
+    const parsed = safeParse(raw);
+    return {
+      answer: parsed.answer || raw || "No answer generated.",
+      citations: parsed.citations,
+    };
   });
+
+type Citation = { page: number; quote: string };
+
+function safeParse(raw: string): { answer: string; citations: Citation[] } {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?/i, "")
+    .replace(/```$/, "")
+    .trim();
+  try {
+    const obj = JSON.parse(cleaned) as unknown;
+    const result = z
+      .object({
+        answer: z.string(),
+        citations: z
+          .array(
+            z.object({
+              page: z.coerce.number().int().positive(),
+              quote: z.string().max(600),
+            }),
+          )
+          .default([]),
+      })
+      .parse(obj);
+    return {
+      answer: result.answer,
+      citations: result.citations.filter((c) => c.quote.trim().length > 0),
+    };
+  } catch {
+    return { answer: cleaned, citations: [] };
+  }
+}
+
