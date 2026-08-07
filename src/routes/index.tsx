@@ -329,6 +329,38 @@ function Home() {
                       : "Pick a document from your library"}
                   </p>
                 </div>
+                {active && active.messages.length > 0 && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        exportChatJson({
+                          name: active.name,
+                          pageCount: active.pageCount,
+                          chunkCount: active.chunks.length,
+                          messages: active.messages,
+                        })
+                      }
+                    >
+                      <Download className="mr-1 h-3.5 w-3.5" /> JSON
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void exportChatPdf({
+                          name: active.name,
+                          pageCount: active.pageCount,
+                          chunkCount: active.chunks.length,
+                          messages: active.messages,
+                        })
+                      }
+                    >
+                      <Download className="mr-1 h-3.5 w-3.5" /> PDF
+                    </Button>
+                  </div>
+                )}
                 <Button
                   size="sm"
                   variant="outline"
