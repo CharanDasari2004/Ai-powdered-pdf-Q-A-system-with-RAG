@@ -1,13 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileText, Loader2, Plus, Send, Upload, X } from "lucide-react";
+import { Download, FileText, Loader2, Plus, Send, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { chunkPages, cosineSimilarity, extractPdfPages, type Chunk } from "@/lib/pdf";
 import { answerQuestion, embedChunks, embedQuery } from "@/lib/rag.functions";
+import { exportChatJson, exportChatPdf } from "@/lib/export";
 import { CitedAnswer, type Citation, type Source } from "@/components/CitedAnswer";
 
 export const Route = createFileRoute("/")({
@@ -329,6 +330,38 @@ function Home() {
                       : "Pick a document from your library"}
                   </p>
                 </div>
+                {active && active.messages.length > 0 && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        exportChatJson({
+                          name: active.name,
+                          pageCount: active.pageCount,
+                          chunkCount: active.chunks.length,
+                          messages: active.messages,
+                        })
+                      }
+                    >
+                      <Download className="mr-1 h-3.5 w-3.5" /> JSON
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void exportChatPdf({
+                          name: active.name,
+                          pageCount: active.pageCount,
+                          chunkCount: active.chunks.length,
+                          messages: active.messages,
+                        })
+                      }
+                    >
+                      <Download className="mr-1 h-3.5 w-3.5" /> PDF
+                    </Button>
+                  </div>
+                )}
                 <Button
                   size="sm"
                   variant="outline"
