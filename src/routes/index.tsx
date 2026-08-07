@@ -208,7 +208,7 @@ function Home() {
   };
 
   return (
-    <main className="min-h-screen bg-background text-foreground" {...dropHandlers}>
+    <main className="aurora-bg min-h-screen text-foreground" {...dropHandlers}>
       <input
         ref={fileRef}
         type="file"
@@ -222,243 +222,342 @@ function Home() {
         }}
       />
 
-      <div className="mx-auto flex min-h-screen max-w-6xl gap-6 px-4 py-8">
-        {hasDocs && (
-          <aside className="hidden w-64 shrink-0 flex-col md:flex">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Library ({docs.length})
-              </h2>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => fileRef.current?.click()}
-              >
-                <Plus className="mr-1 h-3.5 w-3.5" /> Add
-              </Button>
-            </div>
-            <div className="space-y-1.5 overflow-y-auto">
-              {docs.map((d) => {
-                const isActive = d.id === activeId;
-                return (
-                  <div
-                    key={d.id}
-                    className={`group flex items-start gap-2 rounded-lg border p-2.5 transition-colors ${
-                      isActive
-                        ? "border-primary bg-accent/50"
-                        : "border-border hover:bg-accent/30"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setActiveId(d.id)}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        {d.status ? (
-                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
-                        ) : (
-                          <FileText
-                            className={`h-3.5 w-3.5 shrink-0 ${
-                              d.error ? "text-destructive" : "text-primary"
-                            }`}
-                          />
-                        )}
-                        <span className="truncate text-sm font-medium">
-                          {d.name}
-                        </span>
-                      </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                        {d.status ??
-                          d.error ??
-                          `${d.pageCount} pages · ${d.chunks.length} chunks`}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${d.name}`}
-                      onClick={() => removeDoc(d.id)}
-                      className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </aside>
-        )}
-
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="mb-6">
-            <h1 className="text-2xl font-semibold tracking-tight">Ask your PDFs</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Upload as many documents as you like, pick one, and ask anything.
-              Answers cite pages and quote the exact supporting text.
-            </p>
-          </header>
-
-          {!hasDocs ? (
-            <div
-              className={`flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
-                dragging ? "border-primary bg-accent/40" : "border-border"
-              }`}
-            >
-              <Upload className="mb-3 h-8 w-8 text-muted-foreground" />
-              <p className="text-sm font-medium">Drop PDFs here</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Text-based PDFs only · processed in your browser · multiple files
-                supported
+      <div className="mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 md:px-8">
+        {/* Top bar */}
+        <header className="glass-panel mb-6 flex flex-wrap items-center gap-4 rounded-2xl px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-xl bg-linear-to-br from-aurora-1 via-aurora-3 to-aurora-2 text-background shadow-lg">
+              <Sparkle className="h-5 w-5" strokeWidth={2.5} />
+            </span>
+            <div>
+              <h1 className="font-display text-lg font-bold leading-tight">
+                <span className="text-aurora">Lumen</span> PDF Intelligence
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Retrieval-augmented answers, grounded in your documents
               </p>
-              <Button className="mt-4" onClick={() => fileRef.current?.click()}>
-                Choose files
-              </Button>
             </div>
-          ) : (
-            <>
-              <div className="mb-4 flex items-center gap-3 rounded-lg border border-border bg-card p-3">
-                <FileText className="h-5 w-5 shrink-0 text-primary" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
-                    {active?.name ?? "No document selected"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {active
-                      ? (active.status ??
-                        active.error ??
-                        `${active.pageCount} pages · ${active.chunks.length} indexed chunks`)
-                      : "Pick a document from your library"}
-                  </p>
-                </div>
-                {active && active.messages.length > 0 && (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        exportChatJson({
-                          name: active.name,
-                          pageCount: active.pageCount,
-                          chunkCount: active.chunks.length,
-                          messages: active.messages,
-                        })
-                      }
-                    >
-                      <Download className="mr-1 h-3.5 w-3.5" /> JSON
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        void exportChatPdf({
-                          name: active.name,
-                          pageCount: active.pageCount,
-                          chunkCount: active.chunks.length,
-                          messages: active.messages,
-                        })
-                      }
-                    >
-                      <Download className="mr-1 h-3.5 w-3.5" /> PDF
-                    </Button>
-                  </div>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="md:hidden"
-                  onClick={() => fileRef.current?.click()}
-                >
-                  <Plus className="mr-1 h-3.5 w-3.5" /> Add
-                </Button>
-              </div>
+          </div>
 
-              {docs.length > 1 && (
-                <div className="mb-4 flex gap-2 overflow-x-auto pb-1 md:hidden">
-                  {docs.map((d) => (
-                    <button
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Stat label="Docs" value={docs.length} />
+            <Stat
+              label="Pages"
+              value={docs.reduce((n, d) => n + d.pageCount, 0)}
+            />
+            <Stat
+              label="Chunks"
+              value={docs.reduce((n, d) => n + d.chunks.length, 0)}
+            />
+            <Button
+              size="sm"
+              className="ml-1 glow-primary rounded-full bg-linear-to-r from-aurora-1 to-aurora-3 font-semibold text-primary-foreground hover:opacity-90"
+              onClick={() => fileRef.current?.click()}
+            >
+              <Plus className="mr-1 h-4 w-4" /> Upload PDF
+            </Button>
+          </div>
+        </header>
+
+        <div className="flex min-h-0 flex-1 gap-6">
+          {hasDocs && (
+            <aside className="glass-panel hidden w-72 shrink-0 flex-col rounded-2xl p-3 md:flex">
+              <h2 className="px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                Library · {docs.length}
+              </h2>
+              <div className="scroll-slim space-y-2 overflow-y-auto pr-1">
+                {docs.map((d, idx) => {
+                  const isActive = d.id === activeId;
+                  const tint = ["aurora-1", "aurora-2", "aurora-3"][idx % 3];
+                  return (
+                    <div
                       key={d.id}
-                      type="button"
-                      onClick={() => setActiveId(d.id)}
-                      className={`shrink-0 rounded-full border px-3 py-1 text-xs transition-colors ${
-                        d.id === activeId
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border text-muted-foreground"
+                      className={`group relative flex items-start gap-2.5 overflow-hidden rounded-xl border p-3 transition-all ${
+                        isActive
+                          ? "border-primary/60 bg-primary/10 shadow-[0_0_0_1px_var(--aurora-1)]"
+                          : "border-border/70 bg-surface hover:border-primary/40 hover:bg-secondary/40"
                       }`}
                     >
-                      {d.name.replace(/\.pdf$/i, "")}
-                    </button>
+                      <span
+                        className={`absolute inset-y-0 left-0 w-[3px] bg-${tint} ${
+                          isActive ? "opacity-100" : "opacity-30"
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setActiveId(d.id)}
+                        className="min-w-0 flex-1 pl-1.5 text-left"
+                      >
+                        <span className="flex items-center gap-2">
+                          {d.status ? (
+                            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+                          ) : (
+                            <FileText
+                              className={`h-4 w-4 shrink-0 ${
+                                d.error ? "text-destructive" : "text-primary"
+                              }`}
+                            />
+                          )}
+                          <span className="truncate text-sm font-medium">
+                            {d.name.replace(/\.pdf$/i, "")}
+                          </span>
+                        </span>
+                        <span className="mt-1 block truncate text-xs text-muted-foreground">
+                          {d.status ??
+                            d.error ??
+                            `${d.pageCount} pages · ${d.chunks.length} chunks`}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${d.name}`}
+                        onClick={() => removeDoc(d.id)}
+                        className="rounded-md p-1 text-muted-foreground opacity-0 transition hover:bg-destructive/15 hover:text-destructive group-hover:opacity-100"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-border py-2.5 text-xs font-medium text-muted-foreground transition hover:border-primary/60 hover:text-foreground"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add more documents
+              </button>
+            </aside>
+          )}
+
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {!hasDocs ? (
+              <div
+                className={`glass-panel flex flex-1 flex-col items-center justify-center rounded-3xl p-12 text-center transition-all ${
+                  dragging ? "border-primary shadow-[0_0_0_2px_var(--aurora-1)]" : ""
+                }`}
+              >
+                <span className="mb-5 grid h-20 w-20 place-items-center rounded-2xl bg-linear-to-br from-aurora-1/25 via-aurora-3/20 to-aurora-2/25 ring-1 ring-border">
+                  <Upload className="h-8 w-8 text-primary" />
+                </span>
+                <h2 className="font-display text-2xl font-bold">
+                  Drop your PDFs into the <span className="text-aurora">aurora</span>
+                </h2>
+                <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                  Text is extracted in your browser, embedded into a vector index,
+                  and every answer comes back with page citations and verbatim
+                  quotes.
+                </p>
+                <Button
+                  className="glow-primary mt-6 rounded-full bg-linear-to-r from-aurora-1 to-aurora-3 px-6 font-semibold text-primary-foreground hover:opacity-90"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  Choose files
+                </Button>
+                <div className="mt-8 grid gap-3 sm:grid-cols-3">
+                  {[
+                    ["Extract", "Page-accurate text parsing"],
+                    ["Embed", "Semantic vector search"],
+                    ["Answer", "Cited, grounded responses"],
+                  ].map(([t, s], i) => (
+                    <div
+                      key={t}
+                      className="rounded-xl border border-border bg-surface px-4 py-3 text-left"
+                    >
+                      <p className="font-display text-sm font-semibold">
+                        <span className="mr-1.5 text-primary">0{i + 1}</span>
+                        {t}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{s}</p>
+                    </div>
                   ))}
                 </div>
-              )}
-
-              <div className="flex-1 space-y-4 overflow-y-auto pb-4">
-                {active && active.messages.length === 0 && (
-                  <p className="py-10 text-center text-sm text-muted-foreground">
-                    {activeReady
-                      ? "Ask something like “What is this document about?”"
-                      : (active.status ?? active.error ?? "Preparing document…")}
-                  </p>
-                )}
-                {active?.messages.map((m, i) =>
-                  m.role === "user" ? (
-                    <div key={i} className="flex justify-end">
-                      <div className="max-w-[85%] rounded-2xl bg-primary px-4 py-2 text-sm text-primary-foreground">
-                        {m.content}
-                      </div>
-                    </div>
-                  ) : (
-                    <CitedAnswer
-                      key={i}
-                      content={m.content}
-                      citations={m.citations ?? []}
-                      sources={m.sources ?? []}
-                    />
-                  ),
-                )}
-                {thinking && (
-                  <p className="animate-pulse text-sm text-muted-foreground">
-                    Searching {active?.name}…
-                  </p>
-                )}
-                <div ref={bottomRef} />
               </div>
-
-              <div className="sticky bottom-0 flex items-end gap-2 border-t border-border bg-background pt-3">
-                <Textarea
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      void ask();
-                    }
-                  }}
-                  placeholder={
-                    activeReady
-                      ? `Ask a question about ${active?.name}…`
-                      : "Waiting for a ready document…"
-                  }
-                  rows={2}
-                  disabled={!activeReady}
-                  className="resize-none"
-                />
-                <Button
-                  size="icon"
-                  aria-label="Send question"
-                  disabled={thinking || !input.trim() || !activeReady}
-                  onClick={() => void ask()}
-                >
-                  {thinking ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Send className="h-4 w-4" />
+            ) : (
+              <>
+                <div className="glass-panel mb-4 flex flex-wrap items-center gap-3 rounded-2xl p-4">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 ring-1 ring-primary/30">
+                    <FileText className="h-5 w-5 text-primary" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-display text-sm font-semibold">
+                      {active?.name ?? "No document selected"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {active
+                        ? (active.status ??
+                          active.error ??
+                          `${active.pageCount} pages · ${active.chunks.length} indexed chunks`)
+                        : "Pick a document from your library"}
+                    </p>
+                  </div>
+                  {activeReady && (
+                    <span className="hidden items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-[11px] font-semibold text-primary ring-1 ring-primary/30 sm:inline-flex">
+                      <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                      Indexed
+                    </span>
                   )}
-                </Button>
-              </div>
-            </>
-          )}
+                  {active && active.messages.length > 0 && (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="rounded-full border-border bg-surface-2"
+                        onClick={() =>
+                          exportChatJson({
+                            name: active.name,
+                            pageCount: active.pageCount,
+                            chunkCount: active.chunks.length,
+                            messages: active.messages,
+                          })
+                        }
+                      >
+                        <Download className="mr-1 h-3.5 w-3.5" /> JSON
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="rounded-full border-border bg-surface-2"
+                        onClick={() =>
+                          void exportChatPdf({
+                            name: active.name,
+                            pageCount: active.pageCount,
+                            chunkCount: active.chunks.length,
+                            messages: active.messages,
+                          })
+                        }
+                      >
+                        <Download className="mr-1 h-3.5 w-3.5" /> PDF
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {docs.length > 1 && (
+                  <div className="scroll-slim mb-4 flex gap-2 overflow-x-auto pb-1 md:hidden">
+                    {docs.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setActiveId(d.id)}
+                        className={`shrink-0 rounded-full border px-3 py-1 text-xs transition ${
+                          d.id === activeId
+                            ? "border-transparent bg-linear-to-r from-aurora-1 to-aurora-3 font-semibold text-primary-foreground"
+                            : "border-border text-muted-foreground"
+                        }`}
+                      >
+                        {d.name.replace(/\.pdf$/i, "")}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="glass-panel flex min-h-0 flex-1 flex-col rounded-2xl p-4">
+                  <div className="scroll-slim flex-1 space-y-4 overflow-y-auto pr-1">
+                    {active && active.messages.length === 0 && (
+                      <div className="flex h-full flex-col items-center justify-center py-10 text-center">
+                        <p className="font-display text-base font-semibold">
+                          {activeReady
+                            ? "Ask anything about this document"
+                            : (active.status ?? active.error ?? "Preparing document…")}
+                        </p>
+                        {activeReady && (
+                          <div className="mt-4 flex flex-wrap justify-center gap-2">
+                            {[
+                              "Summarise this document",
+                              "What are the key numbers?",
+                              "List the main conclusions",
+                            ].map((s) => (
+                              <button
+                                key={s}
+                                type="button"
+                                onClick={() => setInput(s)}
+                                className="rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs text-muted-foreground transition hover:border-primary/50 hover:text-foreground"
+                              >
+                                {s}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {active?.messages.map((m, i) =>
+                      m.role === "user" ? (
+                        <div key={i} className="flex justify-end">
+                          <div className="max-w-[85%] rounded-2xl rounded-br-md bg-linear-to-r from-aurora-1 to-aurora-3 px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-lg">
+                            {m.content}
+                          </div>
+                        </div>
+                      ) : (
+                        <CitedAnswer
+                          key={i}
+                          content={m.content}
+                          citations={m.citations ?? []}
+                          sources={m.sources ?? []}
+                        />
+                      ),
+                    )}
+                    {thinking && (
+                      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                        <span className="animate-pulse">
+                          Searching {active?.name}…
+                        </span>
+                      </p>
+                    )}
+                    <div ref={bottomRef} />
+                  </div>
+
+                  <div className="mt-3 flex items-end gap-2 rounded-2xl border border-border bg-surface-2 p-2">
+                    <Textarea
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          void ask();
+                        }
+                      }}
+                      placeholder={
+                        activeReady
+                          ? `Ask a question about ${active?.name}…`
+                          : "Waiting for a ready document…"
+                      }
+                      rows={2}
+                      disabled={!activeReady}
+                      className="resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
+                    />
+                    <Button
+                      size="icon"
+                      aria-label="Send question"
+                      className="glow-primary shrink-0 rounded-xl bg-linear-to-br from-aurora-1 to-aurora-3 text-primary-foreground hover:opacity-90"
+                      disabled={thinking || !input.trim() || !activeReady}
+                      onClick={() => void ask()}
+                    >
+                      {thinking ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
         </div>
       </div>
     </main>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-xl border border-border bg-surface px-3 py-1.5 text-center">
+      <p className="font-display text-sm font-bold leading-none">{value}</p>
+      <p className="mt-1 text-[10px] uppercase tracking-widest text-muted-foreground">
+        {label}
+      </p>
+    </div>
   );
 }
