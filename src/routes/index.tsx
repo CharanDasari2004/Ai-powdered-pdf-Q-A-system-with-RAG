@@ -104,7 +104,9 @@ function Home() {
     const question = input.trim();
     if (!question || thinking || index.length === 0) return;
     setInput("");
-    const history = messages.slice(-8);
+    const history = messages
+      .slice(-8)
+      .map((m) => ({ role: m.role, content: m.content }));
     setMessages((m) => [...m, { role: "user", content: question }]);
     setThinking(true);
     try {
