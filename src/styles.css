@@ -125,5 +125,59 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
   }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+}
+
+@utility aurora-bg {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--background);
+
+  &::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(58rem 34rem at 8% -8%, color-mix(in oklab, var(--aurora-1) 30%, transparent), transparent 65%),
+      radial-gradient(50rem 30rem at 96% 4%, color-mix(in oklab, var(--aurora-2) 32%, transparent), transparent 62%),
+      radial-gradient(46rem 30rem at 42% 108%, color-mix(in oklab, var(--aurora-3) 26%, transparent), transparent 62%);
+  }
+}
+
+@utility glass-panel {
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--card) 82%, transparent),
+    color-mix(in oklab, var(--background) 70%, transparent)
+  );
+  border: 1px solid var(--border);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    0 1px 0 0 color-mix(in oklab, white 8%, transparent) inset,
+    0 24px 60px -30px oklch(0 0 0 / 0.8);
+}
+
+@utility text-aurora {
+  background: linear-gradient(100deg, var(--aurora-1), var(--aurora-3) 45%, var(--aurora-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@utility glow-primary {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--aurora-1) 45%, transparent),
+    0 14px 40px -16px color-mix(in oklab, var(--aurora-1) 60%, transparent);
+}
+
+@utility scroll-slim {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--aurora-1) 40%, transparent) transparent;
 }
