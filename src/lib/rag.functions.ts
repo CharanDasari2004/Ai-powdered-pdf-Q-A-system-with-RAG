@@ -237,11 +237,11 @@ function safeParse(raw: string): {
       answer: result.answer,
       citations: result.citations
         .filter((c) => c.quote.trim().length > 0)
-        .map((c) => ({
-          docName: c.docName ?? undefined,
-          page: c.page,
-          quote: c.quote,
-        })),
+        .map((c) => {
+          const out: Citation = { page: c.page, quote: c.quote };
+          if (c.docName) out.docName = c.docName;
+          return out;
+        }),
       confidence: result.confidence,
     };
   } catch {
