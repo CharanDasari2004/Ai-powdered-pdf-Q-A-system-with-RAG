@@ -6,8 +6,14 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { chunkPages, cosineSimilarity, extractPdfPages, type Chunk } from "@/lib/pdf";
-import { answerQuestion, embedChunks, embedQuery } from "@/lib/rag.functions";
+import {
+  chunkPages,
+  cosineSimilarity,
+  extractPdfPages,
+  renderPdfPageImages,
+  type Chunk,
+} from "@/lib/pdf";
+import { answerQuestion, embedChunks, embedQuery, ocrPages } from "@/lib/rag.functions";
 import { exportChatJson, exportChatPdf } from "@/lib/export";
 import { CitedAnswer, type Citation, type Source } from "@/components/CitedAnswer";
 
