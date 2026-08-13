@@ -111,11 +111,34 @@ function Home() {
         const pages = await extractPdfPages(file);
         patchDoc(id, { pageCount: pages.length });
 
+        // Pages with no usable text layer (scanned images) get OCR'd with AI vision.
+        const needsOcr = pages
+          .map((t, i) => ({ page: i + 1, len: t.replace(/\s/g, "").length }))
+          .filter((p) => p.len < 60)
+          .map((p) => p.page)
+          .slice(0, 30);
+
+        if (needsOcr.length > 0) {
+          patchDoc(id, {
+            status: `Scanning ${needsOcr.length} image page${needsOcr.length > 1 ? "s" : ""} with OCR…`,
+          });
+          for (let i = 0; i < needsOcr.length; i += 2) {
+            const batch = needsOcr.slice(i, i + 2);
+            const images = await renderPdfPageImages(file, batch);
+            if (images.length === 0) continue;
+            const { pages: ocred } = await runOcr({ data: { images } });
+            for (const r of ocred) {
+              if (r.text.length > 20) pages[r.page - 1] = r.text;
+            }
+            patchDoc(id, {
+              status: `OCR ${Math.min(i + 2, needsOcr.length)}/${needsOcr.length} pages…`,
+            });
+          }
+        }
+
         const chunks = chunkPages(pages).slice(0, 400);
         if (chunks.length === 0) {
-          throw new Error(
-            "No selectable text found. This PDF may be a scanned image.",
-          );
+          throw new Error("No readable text could be extracted from this PDF.");
         }
 
         patchDoc(id, { status: `Embedding ${chunks.length} chunks…` });
@@ -135,8 +158,9 @@ function Home() {
         toast.error(`${file.name}: ${msg}`);
       }
     },
-    [patchDoc, runEmbedChunks],
+    [patchDoc, runEmbedChunks, runOcr],
   );
+
 
   const ingestMany = useCallback(
     async (files: File[]) => {
