@@ -118,8 +118,8 @@ export function CitedAnswer({
   content: string;
   citations: Citation[];
   sources: Source[];
-  confidence?: Confidence;
-  score?: number;
+  confidence?: Confidence | undefined;
+  score?: number | undefined;
 }) {
   const [active, setActive] = useState<number | null>(null);
 
