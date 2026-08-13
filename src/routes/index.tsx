@@ -63,6 +63,8 @@ function Home() {
   const runEmbedChunks = useServerFn(embedChunks);
   const runEmbedQuery = useServerFn(embedQuery);
   const runAnswer = useServerFn(answerQuestion);
+  const runOcr = useServerFn(ocrPages);
+
 
   const [docs, setDocs] = useState<Doc[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
