@@ -1,17 +1,30 @@
 import { useMemo, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
-import { Quote } from "lucide-react";
+import { Quote, ShieldCheck, ShieldAlert, ShieldQuestion } from "lucide-react";
 
-export type Citation = { page: number; quote: string };
-export type Source = { page: number; text: string };
+export type Citation = { docName?: string; page: number; quote: string };
+export type Source = { docName?: string; page: number; text: string };
+export type Confidence = "high" | "medium" | "low";
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** Locate a quote inside its page's retrieved text and return surrounding context. */
-function locate(quote: string, sources: Source[], page: number) {
+function locate(
+  quote: string,
+  sources: Source[],
+  page: number,
+  docName?: string,
+) {
   const q = norm(quote);
   const candidates = sources.filter((s) => s.page === page);
-  for (const src of candidates) {
+  // Prefer the source whose docName matches, then fall back to any page match.
+  const ranked = docName
+    ? [
+        ...candidates.filter((s) => s.docName === docName),
+        ...candidates.filter((s) => s.docName !== docName),
+      ]
+    : candidates;
+  for (const src of ranked) {
     const text = norm(src.text);
     const idx = text.toLowerCase().indexOf(q.toLowerCase());
     if (idx !== -1) {
@@ -74,29 +87,75 @@ function withCitations(
   return node;
 }
 
+const CONF_META: Record<
+  Confidence,
+  { label: string; cls: string; Icon: typeof ShieldCheck }
+> = {
+  high: {
+    label: "High confidence",
+    cls: "bg-emerald-500/15 text-emerald-400 ring-emerald-500/30",
+    Icon: ShieldCheck,
+  },
+  medium: {
+    label: "Medium confidence",
+    cls: "bg-amber-500/15 text-amber-400 ring-amber-500/30",
+    Icon: ShieldQuestion,
+  },
+  low: {
+    label: "Low confidence",
+    cls: "bg-rose-500/15 text-rose-400 ring-rose-500/30",
+    Icon: ShieldAlert,
+  },
+};
+
 export function CitedAnswer({
   content,
   citations,
   sources,
+  confidence,
+  score,
 }: {
   content: string;
   citations: Citation[];
   sources: Source[];
+  confidence?: Confidence;
+  score?: number;
 }) {
   const [active, setActive] = useState<number | null>(null);
 
   const located = useMemo(
-    () => citations.map((c) => ({ ...c, ...locate(c.quote, sources, c.page) })),
+    () =>
+      citations.map((c) => ({
+        ...c,
+        ...locate(c.quote, sources, c.page, c.docName),
+      })),
     [citations, sources],
   );
 
   const visible = active === null ? located : located.filter((c) => c.page === active);
+  const conf = confidence ? CONF_META[confidence] : null;
 
   const wrap = (children: ReactNode) =>
     withCitations(children, (p) => setActive((cur) => (cur === p ? null : p)), active);
 
   return (
     <div className="space-y-3">
+      {conf && (
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${conf.cls}`}
+          >
+            <conf.Icon className="h-3 w-3" />
+            {conf.label}
+          </span>
+          {typeof score === "number" && (
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+              top match {Math.round(score * 100)}%
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="prose prose-sm max-w-none text-sm text-foreground prose-headings:text-foreground prose-strong:text-foreground">
         <ReactMarkdown
           components={{
@@ -140,6 +199,7 @@ export function CitedAnswer({
               >
                 <span className="mb-1 block text-[11px] font-medium text-primary">
                   Page {c.page}
+                  {c.docName ? ` · ${c.docName}` : ""}
                   {!c.verified && (
                     <span className="ml-1 text-muted-foreground">
                       (paraphrased — not found verbatim)

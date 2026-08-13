@@ -4,6 +4,8 @@ export type ExportMessage = {
   role: "user" | "assistant";
   content: string;
   citations?: Citation[];
+  confidence?: "high" | "medium" | "low";
+  score?: number;
 };
 
 export type ExportDoc = {
@@ -39,7 +41,15 @@ export function exportChatJson(doc: ExportDoc) {
       role: m.role,
       content: m.content,
       ...(m.role === "assistant"
-        ? { citations: (m.citations ?? []).map((c) => ({ page: c.page, quote: c.quote })) }
+        ? {
+            confidence: m.confidence,
+            score: m.score,
+            citations: (m.citations ?? []).map((c) => ({
+              page: c.page,
+              docName: c.docName,
+              quote: c.quote,
+            })),
+          }
         : {}),
     })),
   };
@@ -67,7 +77,12 @@ export async function exportChatPdf(doc: ExportDoc) {
 
   const write = (
     text: string,
-    opts: { size?: number; style?: "normal" | "bold" | "italic"; indent?: number; gap?: number } = {},
+    opts: {
+      size?: number;
+      style?: "normal" | "bold" | "italic";
+      indent?: number;
+      gap?: number;
+    } = {},
   ) => {
     const { size = 10, style = "normal", indent = 0, gap = 6 } = opts;
     pdf.setFont("helvetica", style);
@@ -94,7 +109,13 @@ export async function exportChatPdf(doc: ExportDoc) {
       style: "bold",
       gap: 3,
     });
-    // strip markdown emphasis/heading markers for clean plain-text output
+    if (m.role === "assistant" && m.confidence) {
+      write(`Confidence: ${m.confidence}${typeof m.score === "number" ? ` (top match ${Math.round(m.score * 100)}%)` : ""}`, {
+        size: 9,
+        style: "italic",
+        gap: 4,
+      });
+    }
     const plain = m.content
       .replace(/^#{1,6}\s*/gm, "")
       .replace(/\*\*(.*?)\*\*/g, "$1")
@@ -106,7 +127,8 @@ export async function exportChatPdf(doc: ExportDoc) {
     if (m.role === "assistant" && cites.length > 0) {
       write("Citations", { size: 9, style: "bold", gap: 3 });
       for (const c of cites) {
-        write(`Page ${c.page}: “${c.quote}”`, {
+        const docLabel = c.docName ? `${c.docName}, ` : "";
+        write(`Page ${c.page}${docLabel ? ` (${docLabel})` : ""}: “${c.quote}”`, {
           size: 9,
           style: "italic",
           indent: 14,
