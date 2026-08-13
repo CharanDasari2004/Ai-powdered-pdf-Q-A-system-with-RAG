@@ -156,3 +156,56 @@ function safeParse(raw: string): { answer: string; citations: Citation[] } {
   }
 }
 
+
+/** OCR scanned PDF pages with a vision model (used when a page has no text layer). */
+export const ocrPages = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        images: z
+          .array(z.object({ page: z.number().int().positive(), dataUrl: z.string().min(20) }))
+          .min(1)
+          .max(4),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }) => {
+    const results: { page: number; text: string }[] = [];
+    for (const img of data.images) {
+      const res = await fetch(`${GATEWAY}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key()}`,
+        },
+        body: JSON.stringify({
+          model: CHAT_MODEL,
+          messages: [
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: "Transcribe ALL text visible in this document page exactly, preserving table rows as readable lines. Output only the transcribed text.",
+                },
+                { type: "image_url", image_url: { url: img.dataUrl } },
+              ],
+            },
+          ],
+        }),
+      });
+      if (res.status === 429) throw new Error("Rate limit reached. Please wait and retry.");
+      if (res.status === 402)
+        throw new Error("AI credits exhausted. Add credits in Settings → Plans & credits.");
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`OCR failed (${res.status}): ${body.slice(0, 200)}`);
+      }
+      const json = (await res.json()) as { choices: { message: { content: string } }[] };
+      results.push({
+        page: img.page,
+        text: (json.choices[0]?.message?.content ?? "").replace(/\s+/g, " ").trim(),
+      });
+    }
+    return { pages: results };
+  });
