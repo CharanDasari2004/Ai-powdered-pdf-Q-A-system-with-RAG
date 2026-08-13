@@ -1,7 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileText, Loader2, Plus, Send, Sparkle, Upload, X } from "lucide-react";
+import {
+  Download,
+  FileText,
+  Layers,
+  Loader2,
+  Pencil,
+  Plus,
+  Send,
+  Sparkle,
+  Upload,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -13,9 +24,28 @@ import {
   renderPdfPageImages,
   type Chunk,
 } from "@/lib/pdf";
-import { answerQuestion, embedChunks, embedQuery, ocrPages } from "@/lib/rag.functions";
+import {
+  answerQuestion,
+  embedChunks,
+  embedQuery,
+  ocrPages,
+  rewriteQuery,
+} from "@/lib/rag.functions";
 import { exportChatJson, exportChatPdf } from "@/lib/export";
-import { CitedAnswer, type Citation, type Source } from "@/components/CitedAnswer";
+import {
+  CitedAnswer,
+  type Citation,
+  type Confidence,
+  type Source,
+} from "@/components/CitedAnswer";
+import {
+  deleteStoredDoc,
+  loadAllDocs,
+  saveDocMeta,
+  saveMessages,
+  type StoredDoc,
+  type StoredMessage,
+} from "@/lib/storage";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -24,7 +54,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Upload multiple PDFs, pick one, and ask questions in plain English. Answers are grounded in the document with page citations and quoted snippets.",
+          "Upload multiple PDFs and ask questions in plain English. Cross-document search, multi-step retrieval, confidence scores, and cited answers with verbatim snippets.",
       },
       {
         property: "og:title",
@@ -33,7 +63,7 @@ export const Route = createFileRoute("/")({
       {
         property: "og:description",
         content:
-          "Upload a library of PDFs and chat with any of them, with page citations and verbatim quoted snippets.",
+          "Upload a library of PDFs and chat with any or all of them, with page citations, verbatim quotes, and confidence scores.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -43,34 +73,26 @@ export const Route = createFileRoute("/")({
 });
 
 type Indexed = Chunk & { embedding: number[] };
-type Message = {
-  role: "user" | "assistant";
-  content: string;
-  citations?: Citation[];
-  sources?: Source[];
-};
-type Doc = {
-  id: string;
-  name: string;
-  pageCount: number;
-  chunks: Indexed[];
-  messages: Message[];
-  status: string | null;
-  error?: string;
-};
+type Message = StoredMessage;
+type Doc = StoredDoc;
 
 function Home() {
   const runEmbedChunks = useServerFn(embedChunks);
   const runEmbedQuery = useServerFn(embedQuery);
   const runAnswer = useServerFn(answerQuestion);
   const runOcr = useServerFn(ocrPages);
-
+  const runRewrite = useServerFn(rewriteQuery);
 
   const [docs, setDocs] = useState<Doc[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
+  const [phase, setPhase] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [searchAll, setSearchAll] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -79,9 +101,66 @@ function Home() {
     [docs, activeId],
   );
 
+  // ---- Load persisted sessions on mount ----
+  useEffect(() => {
+    let cancelled = false;
+    loadAllDocs()
+      .then((loaded) => {
+        if (cancelled) return;
+        setDocs(loaded);
+        setActiveId(loaded[0]?.id ?? null);
+        setHydrated(true);
+      })
+      .catch(() => setHydrated(true));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [active?.messages, thinking]);
+
+  // ---- Persistence: doc metadata + embeddings (debounced) ----
+  const metaSig = useMemo(
+    () =>
+      docs
+        .map((d) => `${d.id}:${d.chunks.length}:${d.status ?? ""}:${d.name}`)
+        .join("|"),
+    [docs],
+  );
+  useEffect(() => {
+    if (!hydrated) return;
+    const t = setTimeout(() => {
+      for (const d of docs) {
+        if (d.status === null) void saveDocMeta(d).catch(() => {});
+      }
+    }, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [metaSig, hydrated]);
+
+  // ---- Persistence: chat sessions (debounced) ----
+  const msgSig = useMemo(
+    () =>
+      docs
+        .map(
+          (d) =>
+            `${d.id}:${d.messages.length}:${
+              d.messages.at(-1)?.content.slice(0, 24) ?? ""
+            }`,
+        )
+        .join("|"),
+    [docs],
+  );
+  useEffect(() => {
+    if (!hydrated) return;
+    const t = setTimeout(() => {
+      for (const d of docs) void saveMessages(d.id, d.messages).catch(() => {});
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msgSig, hydrated]);
 
   const patchDoc = useCallback((id: string, patch: Partial<Doc>) => {
     setDocs((all) => all.map((d) => (d.id === id ? { ...d, ...patch } : d)));
@@ -103,6 +182,7 @@ function Home() {
           chunks: [],
           messages: [],
           status: "Reading pages…",
+          createdAt: Date.now(),
         },
       ]);
       setActiveId((cur) => cur ?? id);
@@ -111,7 +191,6 @@ function Home() {
         const pages = await extractPdfPages(file);
         patchDoc(id, { pageCount: pages.length });
 
-        // Pages with no usable text layer (scanned images) get OCR'd with AI vision.
         const needsOcr = pages
           .map((t, i) => ({ page: i + 1, len: t.replace(/\s/g, "").length }))
           .filter((p) => p.len < 60)
@@ -161,7 +240,6 @@ function Home() {
     [patchDoc, runEmbedChunks, runOcr],
   );
 
-
   const ingestMany = useCallback(
     async (files: File[]) => {
       for (const file of files) await ingest(file);
@@ -172,8 +250,17 @@ function Home() {
   const ask = useCallback(async () => {
     const question = input.trim();
     const doc = active;
-    if (!question || thinking || !doc || doc.chunks.length === 0) return;
+    if (!question || thinking || !doc) return;
+
+    // Determine the retrieval scope.
+    const readyDocs = docs.filter((d) => d.chunks.length > 0);
+    const scope = searchAll ? readyDocs : readyDocs.filter((d) => d.id === doc.id);
+    if (scope.length === 0) {
+      toast.error("No indexed documents to search yet.");
+      return;
+    }
     setInput("");
+
     const history = doc.messages
       .slice(-8)
       .map((m) => ({ role: m.role, content: m.content }));
@@ -187,23 +274,63 @@ function Home() {
 
     append({ role: "user", content: question });
     setThinking(true);
+    setPhase("Refining question…");
     try {
-      const { embedding } = await runEmbedQuery({ data: { query: question } });
-      const queryVec = embedding ?? [];
-      const top = doc.chunks
-        .map((c) => ({ c, score: cosineSimilarity(queryVec, c.embedding) }))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 6)
-        .map(({ c }) => ({ page: c.page, text: c.text }));
+      // Multi-step retrieval: rewrite the query into a stronger search query.
+      let searchQuery = question;
+      try {
+        const { query } = await runRewrite({ data: { question, history } });
+        if (query) searchQuery = query;
+      } catch {
+        // fall back to the raw question if rewriting fails
+      }
 
-      const { answer, citations } = await runAnswer({
-        data: { question, contexts: top, history, docName: doc.name },
+      setPhase("Searching documents…");
+      const { embedding } = await runEmbedQuery({ data: { query: searchQuery } });
+      const queryVec = embedding ?? [];
+
+      const pool = scope.flatMap((d) =>
+        d.chunks.map((c) => ({
+          c,
+          docName: d.name,
+          score: cosineSimilarity(queryVec, c.embedding),
+        })),
+      );
+      const top = pool.sort((a, b) => b.score - a.score).slice(0, 8);
+      const bestScore = top[0]?.score ?? 0;
+
+      const contexts = top.map(({ c, docName }) => {
+        const ctx: { page: number; text: string; docName?: string } = {
+          page: c.page,
+          text: c.text,
+        };
+        if (searchAll) ctx.docName = docName;
+        return ctx;
       });
+      const sources: Source[] = top.map(({ c, docName }) => {
+        const s: Source = { page: c.page, text: c.text };
+        if (searchAll) s.docName = docName;
+        return s;
+      });
+
+      setPhase("Reasoning over excerpts…");
+      const { answer, citations, confidence } = await runAnswer({
+        data: {
+          question,
+          contexts,
+          history,
+          docName: doc.name,
+          searchAll,
+        },
+      });
+
       append({
         role: "assistant",
         content: answer,
         citations: citations ?? [],
-        sources: top,
+        sources,
+        confidence: (confidence as Confidence) ?? "low",
+        score: bestScore,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Something went wrong.";
@@ -211,19 +338,34 @@ function Home() {
       append({ role: "assistant", content: `⚠️ ${msg}` });
     } finally {
       setThinking(false);
+      setPhase("");
     }
-  }, [active, input, runAnswer, runEmbedQuery, thinking]);
+  }, [active, docs, input, runAnswer, runEmbedQuery, runRewrite, searchAll, thinking]);
 
-  const removeDoc = useCallback((id: string) => {
-    setDocs((all) => {
-      const next = all.filter((d) => d.id !== id);
-      setActiveId((cur) => (cur === id ? (next[0]?.id ?? null) : cur));
-      return next;
-    });
-  }, []);
+  const removeDoc = useCallback(
+    (id: string) => {
+      setDocs((all) => {
+        const next = all.filter((d) => d.id !== id);
+        setActiveId((cur) => (cur === id ? (next[0]?.id ?? null) : cur));
+        return next;
+      });
+      void deleteStoredDoc(id).catch(() => {});
+    },
+    [],
+  );
+
+  const commitRename = useCallback(
+    (id: string) => {
+      const name = renameValue.trim();
+      if (name) patchDoc(id, { name: name.endsWith(".pdf") ? name : `${name}.pdf` });
+      setRenaming(null);
+    },
+    [patchDoc, renameValue],
+  );
 
   const hasDocs = docs.length > 0;
   const activeReady = !!active && active.chunks.length > 0;
+  const readyCount = docs.filter((d) => d.chunks.length > 0).length;
 
   const dropHandlers = {
     onDragOver: (e: React.DragEvent) => {
@@ -238,6 +380,18 @@ function Home() {
       if (files.length) void ingestMany(files);
     },
   };
+
+  const suggestions = searchAll
+    ? [
+        "What does each document cover?",
+        "Compare the key points across documents",
+        "List all important numbers and figures",
+      ]
+    : [
+        "Summarise this document",
+        "What are the key numbers?",
+        "List the main conclusions",
+      ];
 
   return (
     <main className="aurora-bg min-h-screen text-foreground" {...dropHandlers}>
@@ -337,8 +491,19 @@ function Home() {
                         <span className="mt-1 block truncate text-xs text-muted-foreground">
                           {d.status ??
                             d.error ??
-                            `${d.pageCount} pages · ${d.chunks.length} chunks`}
+                            `${d.pageCount}p · ${d.chunks.length} chunks · ${d.messages.length} msgs`}
                         </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Rename ${d.name}`}
+                        onClick={() => {
+                          setRenaming(d.id);
+                          setRenameValue(d.name.replace(/\.pdf$/i, ""));
+                        }}
+                        className="rounded-md p-1 text-muted-foreground opacity-0 transition hover:bg-primary/15 hover:text-primary group-hover:opacity-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
@@ -373,12 +538,13 @@ function Home() {
                   <Upload className="h-8 w-8 text-primary" />
                 </span>
                 <h2 className="font-display text-2xl font-bold">
-                  Drop your PDFs into the <span className="text-aurora">aurora</span>
+                  Drop your PDFs into the{" "}
+                  <span className="text-aurora">aurora</span>
                 </h2>
                 <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                  Text is extracted in your browser, embedded into a vector index,
-                  and every answer comes back with page citations and verbatim
-                  quotes.
+                  Text is extracted in your browser, embedded into a vector
+                  index, and every answer comes back with page citations, verbatim
+                  quotes, and a confidence score.
                 </p>
                 <Button
                   className="glow-primary mt-6 rounded-full bg-linear-to-r from-aurora-1 to-aurora-3 px-6 font-semibold text-primary-foreground hover:opacity-90"
@@ -388,9 +554,9 @@ function Home() {
                 </Button>
                 <div className="mt-8 grid gap-3 sm:grid-cols-3">
                   {[
-                    ["Extract", "Page-accurate text parsing"],
+                    ["Extract", "Page-accurate text + OCR"],
                     ["Embed", "Semantic vector search"],
-                    ["Answer", "Cited, grounded responses"],
+                    ["Answer", "Cited, grounded, scored"],
                   ].map(([t, s], i) => (
                     <div
                       key={t}
@@ -412,9 +578,36 @@ function Home() {
                     <FileText className="h-5 w-5 text-primary" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-display text-sm font-semibold">
-                      {active?.name ?? "No document selected"}
-                    </p>
+                    {renaming === active?.id ? (
+                      <input
+                        autoFocus
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") commitRename(active!.id);
+                          if (e.key === "Escape") setRenaming(null);
+                        }}
+                        onBlur={() => active && commitRename(active.id)}
+                        className="w-full rounded-md border border-primary/50 bg-surface px-2 py-1 text-sm font-semibold outline-none"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!active) return;
+                          setRenaming(active.id);
+                          setRenameValue(active.name.replace(/\.pdf$/i, ""));
+                        }}
+                        className="group flex items-center gap-1.5"
+                      >
+                        <span className="truncate font-display text-sm font-semibold">
+                          {active?.name ?? "No document selected"}
+                        </span>
+                        {active && (
+                          <Pencil className="h-3 w-3 text-muted-foreground opacity-0 transition group-hover:opacity-100" />
+                        )}
+                      </button>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       {active
                         ? (active.status ??
@@ -423,6 +616,23 @@ function Home() {
                         : "Pick a document from your library"}
                     </p>
                   </div>
+
+                  {readyCount > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchAll((v) => !v)}
+                      className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition ${
+                        searchAll
+                          ? "bg-linear-to-r from-aurora-1 to-aurora-3 text-primary-foreground ring-transparent"
+                          : "border border-border bg-surface-2 text-muted-foreground ring-border hover:text-foreground"
+                      }`}
+                      title="Search across all indexed documents at once"
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                      {searchAll ? `Searching all ${readyCount}` : "Search all docs"}
+                    </button>
+                  )}
+
                   {activeReady && (
                     <span className="hidden items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-[11px] font-semibold text-primary ring-1 ring-primary/30 sm:inline-flex">
                       <span className="h-1.5 w-1.5 rounded-full bg-primary" />
@@ -465,6 +675,14 @@ function Home() {
                   )}
                 </div>
 
+                {searchAll && (
+                  <div className="mb-4 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2 text-xs text-primary">
+                    <Layers className="h-3.5 w-3.5" />
+                    Cross-document mode — answers draw from all{" "}
+                    {readyCount} indexed documents, citing the source doc and page.
+                  </div>
+                )}
+
                 {docs.length > 1 && (
                   <div className="scroll-slim mb-4 flex gap-2 overflow-x-auto pb-1 md:hidden">
                     {docs.map((d) => (
@@ -490,16 +708,16 @@ function Home() {
                       <div className="flex h-full flex-col items-center justify-center py-10 text-center">
                         <p className="font-display text-base font-semibold">
                           {activeReady
-                            ? "Ask anything about this document"
-                            : (active.status ?? active.error ?? "Preparing document…")}
+                            ? searchAll
+                              ? "Ask across all your documents"
+                              : "Ask anything about this document"
+                            : (active.status ??
+                              active.error ??
+                              "Preparing document…")}
                         </p>
                         {activeReady && (
                           <div className="mt-4 flex flex-wrap justify-center gap-2">
-                            {[
-                              "Summarise this document",
-                              "What are the key numbers?",
-                              "List the main conclusions",
-                            ].map((s) => (
+                            {suggestions.map((s) => (
                               <button
                                 key={s}
                                 type="button"
@@ -526,6 +744,8 @@ function Home() {
                           content={m.content}
                           citations={m.citations ?? []}
                           sources={m.sources ?? []}
+                          confidence={m.confidence}
+                          score={m.score}
                         />
                       ),
                     )}
@@ -533,7 +753,7 @@ function Home() {
                       <p className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="h-4 w-4 animate-spin text-primary" />
                         <span className="animate-pulse">
-                          Searching {active?.name}…
+                          {phase || `Searching ${active?.name}…`}
                         </span>
                       </p>
                     )}
@@ -552,7 +772,9 @@ function Home() {
                       }}
                       placeholder={
                         activeReady
-                          ? `Ask a question about ${active?.name}…`
+                          ? searchAll
+                            ? "Ask a question across all documents…"
+                            : `Ask a question about ${active?.name}…`
                           : "Waiting for a ready document…"
                       }
                       rows={2}
